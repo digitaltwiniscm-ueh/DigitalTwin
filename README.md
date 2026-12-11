@@ -1,13 +1,3 @@
----
-title: IoT Digital Twin Dashboard
-emoji: 🏭
-colorFrom: indigo
-colorTo: blue
-sdk: docker
-app_file: app.py
-pinned: false
----
-
 # IoT Digital Twin — Campus Environmental Monitoring
 
 An AI-enabled environmental monitoring system developed for UEH Campus V. The project brings together sensor-data ingestion, data-quality controls, multivariate time-series forecasting, anomaly detection, a monitoring dashboard, and operational interfaces.
