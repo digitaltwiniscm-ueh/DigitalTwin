@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IoT Digital Twin — UEH Smart Campus</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #121a2e;
+      --card-2: #17223b;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #162447 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container { max-width: 1240px; margin: 0 auto; padding: 24px 20px 48px; }
+
+    header {
+      display: flex; flex-wrap: wrap; gap: 16px;
+      align-items: center; justify-content: space-between;
+      padding: 20px 24px;
+      background: rgba(18, 26, 46, 0.9);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 18px;
+    }
+    .brand h1 { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+
+    .api-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .api-bar input {
+      background: #0b1222;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      min-width: 260px;
+    }
+    .api-bar input:focus { outline: none; border-color: var(--accent); }
+
+    button, .link-btn {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover, .link-btn:hover { border-color: var(--accent); background: #1e2d4f; }
+    button.primary { background: #0284c7; border-color: #38bdf8; }
+    button.primary:hover { background: #0369a1; }
+    button.active { background: #0284c7; border-color: #38bdf8; }
+
+    .nav-row {
+      display: flex; flex-wrap: wrap; gap: 10px;
+      align-items: center; justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    .links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .meta-note { color: var(--muted); font-size: 0.8rem; }
+
+    .banner {
+      display: none;
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 18px;
+      font-size: 0.86rem;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      background: rgba(245, 158, 11, 0.1);
+      color: #fde68a;
+    }
+    .banner.show { display: block; }
+    .banner.error {
+      border-color: rgba(239, 68, 68, 0.4);
+      background: rgba(239, 68, 68, 0.1);
+      color: #fecaca;
+    }
+
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .stat-label { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-val { font-size: 1.15rem; font-weight: 700; margin-top: 4px; display: flex; align-items: center; gap: 8px; }
+
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--muted); }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 8px rgba(16, 185, 129, 0.7); }
+    .dot.warn { background: var(--warn); box-shadow: 0 0 8px rgba(245, 158, 11, 0.7); }
+    .dot.err { background: var(--err); box-shadow: 0 0 8px rgba(239, 68, 68, 0.7); }
+
+    h2 {
+      font-size: 1.05rem; font-weight: 700;
+      margin-bottom: 12px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 8px;
+    }
+    h2 span.sub { font-size: 0.8rem; color: var(--muted); font-weight: 400; }
+
+    .modules-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+    .module-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .module-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 10px; margin-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .module-name { font-weight: 700; font-size: 1rem; color: var(--accent); }
+    .module-time { font-size: 0.72rem; color: var(--muted); }
+
+    .metric-row {
+      display: grid;
+      grid-template-columns: 72px 1fr 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 5px 0;
+      font-size: 0.85rem;
+    }
+    .metric-row.header { color: var(--muted); font-size: 0.72rem; text-transform: uppercase; padding-bottom: 4px; }
+    .metric-name { color: var(--muted); font-weight: 600; }
+    .num { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .delta {
+      font-size: 0.74rem; font-weight: 700;
+      padding: 2px 7px; border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+      min-width: 58px; text-align: right;
+    }
+    .delta.up { background: rgba(239, 68, 68, 0.14); color: #fca5a5; }
+    .delta.down { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; }
+    .delta.flat { background: rgba(148, 163, 184, 0.14); color: var(--muted); }
+
+    .heatmap-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .heatmap-wrap {
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      min-height: 280px;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+      padding: 8px;
+    }
+    .heatmap-wrap img { max-width: 100%; max-height: 540px; border-radius: 6px; display: block; }
+    .empty { color: var(--muted); font-size: 0.9rem; padding: 32px; text-align: center; }
+
+    footer {
+      margin-top: 30px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>IoT Digital Twin — UEH Campus V</h1>
+        <p>Giám sát cảm biến thời gian thực, dự báo LSTM (t+1) và heatmap không gian</p>
+      </div>
+      <form class="api-bar" id="api-form">
+        <input type="url" id="api-input" placeholder="http://127.0.0.1:8000" aria-label="Backend API URL" required>
+        <button type="submit" class="primary">Kết nối</button>
+        <button type="button" id="refresh-btn">Làm mới</button>
+      </form>
+    </header>
+
+    <div class="nav-row">
+      <div class="links">
+        <a class="link-btn" id="control-link" href="control.html">Unity Remote Control</a>
+        <a class="link-btn" id="docs-link" href="#" target="_blank" rel="noopener">API Docs (/docs)</a>
+        <a class="link-btn" href="https://github.com/digitaltwiniscm-ueh/DigitalTwin" target="_blank" rel="noopener">GitHub Repo</a>
+      </div>
+      <div class="meta-note" id="last-updated">Chưa tải dữ liệu • tự làm mới mỗi 30 giây</div>
+    </div>
+
+    <div class="banner" id="banner"></div>
+
+    <section class="status-grid" aria-label="Trạng thái backend">
+      <div class="stat-card">
+        <div class="stat-label">Backend Health</div>
+        <div class="stat-val"><span class="dot" id="health-dot"></span><span id="health-status">—</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">LSTM Model</div>
+        <div class="stat-val" id="model-status">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Data Age</div>
+        <div class="stat-val" id="data-age">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Cache Rows</div>
+        <div class="stat-val" id="cache-rows">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Fetch / Telegram</div>
+        <div class="stat-val" id="threads-status">—</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>
+        Dữ liệu &amp; Dự báo (t+1)
+        <span class="sub" id="forecast-window"></span>
+      </h2>
+      <div class="modules-grid" id="modules-grid">
+        <div class="empty">Đang kết nối tới backend...</div>
+      </div>
+    </section>
+
+    <section class="heatmap-card">
+      <h2>
+        Spatial Heatmap
+        <span class="sub">Ảnh sinh trực tiếp từ backend <code>/heatmap/{metric}</code></span>
+      </h2>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" data-metric="temp">Temp (°C)</button>
+        <button type="button" class="tab" data-metric="humid">Humid (%)</button>
+        <button type="button" class="tab" data-metric="co2">CO₂ (ppm)</button>
+        <button type="button" class="tab" data-metric="tvoc">TVOC (ppb)</button>
+      </div>
+      <div class="heatmap-wrap" id="heatmap-wrap">
+        <div class="empty">Đang chờ dữ liệu...</div>
+      </div>
+    </section>
+
+    <footer>
+      Hosted tĩnh trên GitHub Pages • Backend chạy FastAPI + PyTorch (LSTM / Autoencoder) + Telegram Bot.
+      <br>Mẹo: thêm <code>?api=https://your-backend-url</code> vào đường dẫn để chia sẻ link cho team.
+    </footer>
+  </div>
+
+  <script>
+    const UNIT_MAP = { Temp: "°C", Humid: "%", Hum: "%", CO2: "ppm", TVOC: "ppb" };
+    const STORAGE_KEY = "dt_backend_api_url";
+    let currentMetric = "temp";
+    let refreshTimer = null;
+
+    function normalizeBaseUrl(raw) {
+      return (raw || "").trim().replace(/\/+$/, "").replace(/\/api$/i, "");
+    }
+
+    function getInitialApiUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const fromQuery = params.get("api");
+      if (fromQuery) {
+        const clean = normalizeBaseUrl(fromQuery);
+        localStorage.setItem(STORAGE_KEY, clean);
+        return clean;
+      }
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return normalizeBaseUrl(saved);
+      if (
+        window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1"
+      ) {
+        return "http://127.0.0.1:8000";
+      }
+      return "http://127.0.0.1:8000";
+    }
+
+    let apiBase = getInitialApiUrl();
+
+    const els = {
+      apiForm: document.getElementById("api-form"),
+      apiInput: document.getElementById("api-input"),
+      refreshBtn: document.getElementById("refresh-btn"),
+      controlLink: document.getElementById("control-link"),
+      docsLink: document.getElementById("docs-link"),
+      lastUpdated: document.getElementById("last-updated"),
+      banner: document.getElementById("banner"),
+      healthDot: document.getElementById("health-dot"),
+      healthStatus: document.getElementById("health-status"),
+      modelStatus: document.getElementById("model-status"),
+      dataAge: document.getElementById("data-age"),
+      cacheRows: document.getElementById("cache-rows"),
+      threadsStatus: document.getElementById("threads-status"),
+      forecastWindow: document.getElementById("forecast-window"),
+      modulesGrid: document.getElementById("modules-grid"),
+      heatmapWrap: document.getElementById("heatmap-wrap"),
+    };
+
+    function syncLinks() {
+      els.apiInput.value = apiBase;
+      els.controlLink.href = `control.html?api=${encodeURIComponent(apiBase)}`;
+      els.docsLink.href = `${apiBase}/docs`;
+    }
+
+    function showBanner(msg, isError = false) {
+      if (!msg) {
+        els.banner.className = "banner";
+        els.banner.textContent = "";
+        return;
+      }
+      els.banner.className = isError ? "banner show error" : "banner show";
+      els.banner.textContent = msg;
+    }
+
+    function checkMixedContent() {
+      const isHttpsPage = window.location.protocol === "https:";
+      const isHttpApi = /^http:\/\//i.test(apiBase);
+      const isLocal = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(apiBase);
+      if (isHttpsPage && isHttpApi && !isLocal) {
+        showBanner(
+          "Trang đang mở qua HTTPS (GitHub Pages), trình duyệt sẽ chặn gọi API HTTP thường. Hãy dùng URL HTTPS cho backend (ví dụ Railway/Render/Nginx TLS).",
+          true
+        );
+        return true;
+      }
+      return false;
+    }
+
+    function formatAge(seconds) {
+      if (seconds === null || seconds === undefined) return "—";
+      if (seconds < 60) return `${seconds}s`;
+      if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+      return `${(seconds / 3600).toFixed(1)}h`;
+    }
+
+    function formatTime(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString("vi-VN");
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      }[m]));
+    }
+
+    function renderHealth(h) {
+      const status = h.status || "unknown";
+      els.healthStatus.textContent = status.toUpperCase();
+      els.healthDot.className =
+        status === "ok" ? "dot ok" : status === "degraded" ? "dot warn" : "dot err";
+      els.modelStatus.textContent = h.model_fitted ? "Ready" : "Not fitted";
+      els.dataAge.textContent = formatAge(h.data_age_seconds);
+      els.cacheRows.textContent = h.cache_rows ?? "—";
+      els.threadsStatus.textContent =
+        `${h.bg_thread_alive ? "OK" : "OFF"} / ${h.tg_thread_alive ? "OK" : "OFF"}`;
+      if (h.last_error) {
+        showBanner(`Backend warning: ${h.last_error}`, false);
+      } else {
+        showBanner("");
+      }
+    }
+
+    function renderModulesFromPredictions(payload) {
+      const modules = payload.modules || [];
+      if (!modules.length) {
+        els.modulesGrid.innerHTML = '<div class="empty">Chưa có dữ liệu module.</div>';
+        return;
+      }
+      els.forecastWindow.textContent =
+        payload.forecast_issue_time
+          ? `Issue: ${formatTime(payload.forecast_issue_time)} → Target: ${formatTime(payload.forecast_target_time)}`
+          : "";
+
+      els.modulesGrid.innerHTML = modules.map((m) => {
+        const rows = (m.features || []).map((f) => {
+          const unit = UNIT_MAP[f.name] || "";
+          const cur = Number(f.current);
+          const pred = Number(f.predicted);
+          const delta = Number(f.delta);
+          const cls = Math.abs(delta) < 0.01 ? "flat" : delta > 0 ? "up" : "down";
+          const sign = delta > 0 ? "+" : "";
+          return `
+            <div class="metric-row">
+              <div class="metric-name">${escapeHtml(f.name)}</div>
+              <div class="num">${cur.toFixed(1)} ${unit}</div>
+              <div class="num">${pred.toFixed(1)} ${unit}</div>
+              <div class="delta ${cls}">${sign}${delta.toFixed(2)}</div>
+            </div>`;
+        }).join("");
+        return `
+          <article class="module-card">
+            <div class="module-head">
+              <div class="module-name">${escapeHtml(m.module)}</div>
+              <div class="module-time">t+1 LSTM</div>
+            </div>
+            <div class="metric-row header">
+              <div>Chỉ số</div><div>Hiện tại</div><div>Dự báo</div><div style="text-align:right">Δ</div>
+            </div>
+            ${rows}
+          </article>`;
+      }).join("");
+    }
+
+    function renderModulesFromLatest(latest) {
+      const grouped = {};
+      Object.entries(latest || {}).forEach(([k, v]) => {
+        if (k === "Timestamp" || k === "ThoiGian" || !k.includes("_")) return;
+        const idx = k.indexOf("_");
+        const mod = k.slice(0, idx);
+        const feat = k.slice(idx + 1);
+        if (!grouped[mod]) grouped[mod] = [];
+        grouped[mod].push({ name: feat, val: v });
+      });
+      const names = Object.keys(grouped).sort();
+      if (!names.length) {
+        els.modulesGrid.innerHTML = '<div class="empty">Chưa có dữ liệu cảm biến.</div>';
+        return;
+      }
+      els.forecastWindow.textContent = "Đang hiển thị dữ liệu /latest (model chưa sẵn sàng)";
+      els.modulesGrid.innerHTML = names.map((mod) => `
+        <article class="module-card">
+          <div class="module-head">
+            <div class="module-name">${escapeHtml(mod)}</div>
+            <div class="module-time">Raw latest</div>
+          </div>
+          ${grouped[mod].map((f) => `
+            <div class="metric-row" style="grid-template-columns: 1fr 1fr;">
+              <div class="metric-name">${escapeHtml(f.name)}</div>
+              <div class="num" style="text-align:right">${escapeHtml(f.val)} ${UNIT_MAP[f.name] || ""}</div>
+            </div>`).join("")}
+        </article>`).join("");
+    }
+
+    function loadHeatmap() {
+      const url = `${apiBase}/heatmap/${encodeURIComponent(currentMetric)}?t=${Date.now()}`;
+      const img = new Image();
+      img.alt = `Heatmap ${currentMetric}`;
+      img.onload = () => {
+        els.heatmapWrap.innerHTML = "";
+        els.heatmapWrap.appendChild(img);
+      };
+      img.onerror = () => {
+        els.heatmapWrap.innerHTML =
+          `<div class="empty">Chưa tải được heatmap <code>${escapeHtml(currentMetric)}</code> từ backend.</div>`;
+      };
+      img.src = url;
+    }
+
+    async function refreshAll() {
+      if (checkMixedContent()) return;
+      try {
+        const healthRes = await fetch(`${apiBase}/health`);
+        if (!healthRes.ok) throw new Error(`/health HTTP ${healthRes.status}`);
+        const health = await healthRes.json();
+        renderHealth(health);
+
+        const predRes = await fetch(`${apiBase}/unity/predict/all`);
+        if (predRes.ok) {
+          renderModulesFromPredictions(await predRes.json());
+        } else {
+          const latestRes = await fetch(`${apiBase}/latest`);
+          if (latestRes.ok) {
+            renderModulesFromLatest(await latestRes.json());
+          } else {
+            els.modulesGrid.innerHTML =
+              '<div class="empty">Backend đã kết nối nhưng dữ liệu/model chưa sẵn sàng.</div>';
+          }
+        }
+
+        loadHeatmap();
+        els.lastUpdated.textContent =
+          `Cập nhật lúc ${new Date().toLocaleTimeString("vi-VN")} • tự làm mới mỗi 30 giây`;
+      } catch (err) {
+        els.healthStatus.textContent = "OFFLINE";
+        els.healthDot.className = "dot err";
+        els.modelStatus.textContent = "—";
+        els.dataAge.textContent = "—";
+        els.cacheRows.textContent = "—";
+        els.threadsStatus.textContent = "—";
+        els.modulesGrid.innerHTML =
+          `<div class="empty">Không thể kết nối tới <code>${escapeHtml(apiBase)}</code>. Kiểm tra backend đã bật và URL đúng chưa.</div>`;
+        showBanner(`Lỗi kết nối backend: ${err.message}`, true);
+      }
+    }
+
+    els.apiForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      apiBase = normalizeBaseUrl(els.apiInput.value);
+      localStorage.setItem(STORAGE_KEY, apiBase);
+      syncLinks();
+      refreshAll();
+    });
+
+    els.refreshBtn.addEventListener("click", refreshAll);
+
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentMetric = btn.dataset.metric;
+        loadHeatmap();
+      });
+    });
+
+    syncLinks();
+    refreshAll();
+    refreshTimer = setInterval(refreshAll, 30000);
+  </script>
+</body>
+</html>

@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -117,12 +118,14 @@ _ICT = timezone(timedelta(hours=7))
 _PROJECT_ROOT = Path(__file__).parent.parent.parent
 
 # HF Dataset repo that holds campus images (set to None to disable auto-download).
-_HF_ASSET_REPO = "Nhatminh1234/iot-campus-assets"
+_HF_ASSET_REPO = os.environ.get("HF_ASSET_REPO", "").strip()
 _CAMPUS_IMAGES = ["campus_3d.png", "campus_3d_1.png"]
 
 
 def _ensure_campus_images() -> None:
-    """Download campus images from HF Dataset if not present locally."""
+    """Optionally download campus images from an HF Dataset when HF_ASSET_REPO is set."""
+    if not _HF_ASSET_REPO:
+        return
     missing = [f for f in _CAMPUS_IMAGES if not (_PROJECT_ROOT / f).exists()]
     if not missing:
         return

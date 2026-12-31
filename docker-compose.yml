@@ -1,0 +1,41 @@
+services:
+  backend:
+    build: .
+    container_name: digitaltwin-backend
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - APP_MODE=combined
+      - PORT=8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./artifacts:/app/artifacts
+
+  # Optional: enable with `docker compose --profile mqtt up -d`
+  mqtt-worker:
+    build: .
+    container_name: digitaltwin-mqtt
+    profiles: ["mqtt"]
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: true
+    command: ["python", "mqtt_worker.py"]
+
+  # Optional: enable with `docker compose --profile streamlit up -d`
+  dashboard:
+    image: python:3.11-slim
+    container_name: digitaltwin-streamlit
+    profiles: ["streamlit"]
+    working_dir: /app
+    restart: unless-stopped
+    volumes:
+      - .:/app
+    ports:
+      - "8503:8503"
+    command: >
+      sh -c "pip install --no-cache-dir -r requirements.txt &&
+             streamlit run app.py --server.port 8503 --server.address 0.0.0.0"

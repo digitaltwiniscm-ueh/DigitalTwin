@@ -383,10 +383,27 @@
                 </label>
             </div>
 
+            <!-- Backend & Stream Config (for GitHub Pages / multi-host) -->
+            <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+                <label style="font-size:12px;color:var(--text-muted);">Backend API URL
+                    <input id="api-url-input" type="url" placeholder="http://127.0.0.1:8000"
+                        style="width:100%;margin-top:4px;padding:7px 9px;border-radius:8px;border:1px solid var(--panel-border);background:#070a13;color:var(--text-color);font-size:12px;">
+                </label>
+                <label style="font-size:12px;color:var(--text-muted);">VDO.Ninja View ID
+                    <input id="stream-id-input" type="text" placeholder="79KvXK2"
+                        style="width:100%;margin-top:4px;padding:7px 9px;border-radius:8px;border:1px solid var(--panel-border);background:#070a13;color:var(--text-color);font-size:12px;">
+                </label>
+                <button class="btn btn-primary" style="width:100%;" onclick="saveConnectionSettings()">Lưu &amp; Kết nối</button>
+            </div>
+
             <!-- Action buttons -->
             <div class="btn-group">
                 <button class="btn" onclick="resetPositions()">Đặt Lại</button>
                 <button class="btn btn-primary" onclick="toggleSettingsPanel()">Xong</button>
+            </div>
+
+            <div style="margin-top:8px;text-align:center;">
+                <a href="index.html" style="font-size:12px;color:var(--primary);text-decoration:none;">← Về Dashboard</a>
             </div>
 
             <div class="status-widget">
@@ -396,8 +413,9 @@
     </div>
 
     <script>
-        // Hardcoded VDO.Ninja View ID
-        const hardcodedNinjaId = '79KvXK2';
+        // Default VDO.Ninja View ID (can be overridden via ?stream=... or Settings)
+        const DEFAULT_NINJA_ID = '79KvXK2';
+        let streamId = DEFAULT_NINJA_ID;
 
         // Default relative positions for buttons (stack vertically on left side where Unity sidebar is)
         const DEFAULT_POSITIONS = {
@@ -425,13 +443,41 @@
         const rotateMetrics = ["home", "temp", "hum", "co2", "tvoc", "pm1", "pm25", "pm10"];
         let lastInteractionTime = Date.now();
 
-        document.addEventListener('DOMContentLoaded', () => {
-            // Dynamic resolution: if no saved URL, use the current domain.
-            const defaultUrl = window.location.origin.includes('localhost') || window.location.origin.includes('127.0.0.1') || window.location.origin.startsWith('file://')
-                ? 'http://127.0.0.1:5000'
-                : window.location.origin;
+        function normalizeBaseUrl(raw) {
+            return (raw || '').trim().replace(/\/+$/, '').replace(/\/api$/i, '');
+        }
 
-            backendUrl = localStorage.getItem('remote_backend_url') || defaultUrl;
+        document.addEventListener('DOMContentLoaded', () => {
+            const params = new URLSearchParams(window.location.search);
+            const isLocalOrPages =
+                window.location.origin.includes('localhost') ||
+                window.location.origin.includes('127.0.0.1') ||
+                window.location.origin.includes('github.io') ||
+                window.location.origin.startsWith('file://');
+            const defaultUrl = isLocalOrPages ? 'http://127.0.0.1:8000' : window.location.origin;
+
+            const queryApi = params.get('api');
+            if (queryApi) {
+                backendUrl = normalizeBaseUrl(queryApi);
+                localStorage.setItem('dt_backend_api_url', backendUrl);
+            } else {
+                backendUrl = normalizeBaseUrl(
+                    localStorage.getItem('dt_backend_api_url') ||
+                    localStorage.getItem('remote_backend_url') ||
+                    defaultUrl
+                );
+            }
+
+            const queryStream = params.get('stream');
+            if (queryStream) {
+                streamId = queryStream.trim();
+                localStorage.setItem('remote_stream_id', streamId);
+            } else {
+                streamId = (localStorage.getItem('remote_stream_id') || DEFAULT_NINJA_ID).trim();
+            }
+
+            document.getElementById('api-url-input').value = backendUrl;
+            document.getElementById('stream-id-input').value = streamId;
             
             // Load button layout positions
             loadButtonPositions();
@@ -439,7 +485,7 @@
             // Set up drag-and-drop listeners
             setupDraggableButtons();
 
-            // Always update stream source with hardcoded ID
+            // Update stream source
             updateStreamSource();
             
             // Test connection
@@ -448,6 +494,17 @@
             // Start auto-rotation
             startAutoRotation();
         });
+
+        function saveConnectionSettings() {
+            const apiInput = document.getElementById('api-url-input').value;
+            const streamInput = document.getElementById('stream-id-input').value;
+            backendUrl = normalizeBaseUrl(apiInput);
+            streamId = (streamInput || DEFAULT_NINJA_ID).trim();
+            localStorage.setItem('dt_backend_api_url', backendUrl);
+            localStorage.setItem('remote_stream_id', streamId);
+            updateStreamSource();
+            checkBackendConnection(backendUrl);
+        }
 
         // Toggle settings panel open/closed
         function toggleSettingsPanel() {
@@ -481,19 +538,19 @@
         // Load stream source in iframe
         function updateStreamSource() {
             const frame = document.getElementById('stream-frame');
-            frame.src = `https://vdo.ninja/?view=${hardcodedNinjaId}&autoplay=1&mute=1&autostart=1&playsinline=1&forceturn=1&codec=h264&clean=1&transparent=1&nomenu=1&nocontrols=1&noheader=1&hd=1&scale=100&bitrate=8000`;
+            frame.src = `https://vdo.ninja/?view=${encodeURIComponent(streamId)}&autoplay=1&mute=1&autostart=1&playsinline=1&forceturn=1&codec=h264&clean=1&transparent=1&nomenu=1&nocontrols=1&noheader=1&hd=1&scale=100&bitrate=8000`;
         }
 
         // Test backend API URL
         function checkBackendConnection(url) {
-            const cleanUrl = url.replace(/\/$/, "");
+            const cleanUrl = normalizeBaseUrl(url);
             const dot = document.getElementById('status-dot');
             const text = document.getElementById('status-text');
 
             dot.className = 'status-dot';
             text.textContent = 'Đang kết nối...';
 
-            fetch(`${cleanUrl}/api/command`)
+            fetch(`${cleanUrl}/command`)
                 .then(res => {
                     if (res.ok) {
                         dot.className = 'status-dot active';
@@ -523,7 +580,7 @@
 
             setStatus(`Đang chuyển: ${metric.toUpperCase()}...`, 'active');
 
-            fetch(`${backendUrl}/api/command`, {
+            fetch(`${backendUrl}/command`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ metric: metric })
@@ -669,7 +726,7 @@
         function sendAutoRotationCommand(metric) {
             if (!backendUrl) return;
             setStatus(`Xoay vòng tự động: ${metric.toUpperCase()}...`, 'active');
-            fetch(`${backendUrl}/api/command`, {
+            fetch(`${backendUrl}/command`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ metric: metric })
