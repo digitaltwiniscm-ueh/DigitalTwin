@@ -1,362 +1,140 @@
-# IoT Digital Twin — Campus Environmental Monitoring
+# IoT Digital Twin — UEH Campus V
 
-An AI-enabled environmental monitoring system developed for UEH Campus V. The project brings together sensor-data ingestion, data-quality controls, multivariate time-series forecasting, anomaly detection, a monitoring dashboard, and operational interfaces.
+Hệ thống giám sát môi trường thông minh cho UEH Campus V: thu thập dữ liệu cảm biến, lọc nhiễu, dự báo chuỗi thời gian bằng **LSTM (t+1)**, phát hiện bất thường bằng **Autoencoder**, cấp REST API cho **Unity 3D**, cảnh báo & hỏi đáp qua **Telegram**, và giao diện web tĩnh trên **GitHub Pages**.
 
-The system exposes forecasts through a REST API for external clients, including a Unity 3D Digital Twin interface.
-
-[Open the Hugging Face Space](https://huggingface.co/spaces/Nhatminh1234/IoT-DigitalTwin-Backend)
-
-![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
-![PyTorch](https://img.shields.io/badge/PyTorch-LSTM%20%7C%20Autoencoder-red)
+![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
+![PyTorch](https://img.shields.io/badge/PyTorch-CPU--only%20LSTM%20%7C%20Autoencoder-red)
 ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)
-![Streamlit](https://img.shields.io/badge/Dashboard-Streamlit-FF4B4B)
-![Docker](https://img.shields.io/badge/Deployment-Docker-2496ED)
-![Hugging Face Spaces](https://img.shields.io/badge/Hosted%20on-Hugging%20Face-yellow)
+![Docker](https://img.shields.io/badge/Deployment-Docker%20Compose-2496ED)
+![GitHub Pages](https://img.shields.io/badge/Frontend-GitHub%20Pages-222222)
 
 ---
 
-## At a glance
+## Kiến trúc tối giản mới
 
-- **Telemetry ingestion:** Retrieves sensor readings from a Google Sheets CSV source, normalizes heterogeneous columns, and aligns readings into a multivariate time series.
-- **Data quality:** Screens flatline-like sensor behavior and statistical spikes before repairing missing values.
-- **Forecasting:** Uses a differenced multivariate LSTM for one-step-ahead sensor prediction.
-- **Model monitoring:** Evaluates historical predictions with residual diagnostics, rolling error metrics, and Monte Carlo Dropout-based uncertainty estimates.
-- **Anomaly detection:** Adds an autoencoder-based reconstruction-error detector with feature-level attribution.
-- **Operational interfaces:** Provides a Streamlit dashboard, FastAPI endpoints, a Telegram bot, and a Unity REST client.
-- **Additional ingestion path:** Includes a separate HiveMQ MQTT worker that batches sensor records into Supabase.
-
-## System architecture
-
-The primary forecasting and dashboard path currently uses Google Sheets as its source. The MQTT-to-Supabase worker is a separate ingestion path and is not wired into the LSTM inference data source.
+Đã loại bỏ **Hugging Face Space**, **Cloudflare Worker**, **nginx** và **supervisord**:
 
 ```mermaid
-flowchart TD
-    A[Google Sheets CSV] --> B[DataFetcher]
-    B --> C[Schema normalization]
-    C --> D[DataQualityGate]
-    D --> E[Clean multivariate time series]
-    E --> F[InferenceAPIService]
-
-    F --> G[LSTM forecaster]
-    F --> H[Autoencoder anomaly detector]
-    F --> I[Rule-based sensor checks]
-    F --> J[Cached sensor context]
-
-    G --> K[FastAPI REST endpoints]
-    H --> L[Anomaly alerts]
-    I --> L
-    J --> M[Telegram assistant]
-    M --> N[Groq LLM]
-
-    K --> O[Unity 3D client]
-    K --> P[External API clients]
-    E --> Q[Streamlit dashboard]
-
-    R[HiveMQ Cloud] --> S[MQTT worker]
-    S --> T[Supabase]
+flowchart LR
+    GS[Google Sheets CSV] --> BE["Backend (1 container FastAPI)<br/>APP_MODE=combined"]
+    BE --> UNITY[Unity 3D Client]
+    BE --> TG["Telegram Bot<br/>(gọi thẳng api.telegram.org)"]
+    BE --> GROQ["Groq LLM (/ask)"]
+    GP["GitHub Pages (docs/)<br/>index.html + control.html"] --> BE
+    MQTT["HiveMQ Cloud (tùy chọn)"] --> MW["mqtt_worker.py"] --> SB[Supabase]
 ```
 
-### Main components
+### Phân tách vai trò rõ ràng
 
-| Component | Implementation | Responsibility |
+| Thành phần | Nơi chạy | Nhiệm vụ |
 |---|---|---|
-| Data ingestion | `DataFetcher` | Fetches the source CSV with retry-aware HTTP access, parses timestamps, normalizes sensor fields, and pivots device-level records into a wide time-series schema |
-| Data quality | `DataQualityGate` | Detects low-variance flatline segments, removes z-score outliers, interpolates missing values, and reports cleaning actions |
-| Forecasting | `DeepTimeSeriesPredictor` | Trains and serves a multivariate LSTM using first-order differencing and per-channel standardization |
-| Model evaluation | `ModelEvaluator` | Aligns historical predictions with observations and computes residual, rolling-error, and uncertainty-interval diagnostics |
-| Anomaly detection | `AnomalyDetector` | Scores sensor windows using autoencoder reconstruction error and reports the channels contributing most to the error |
-| API service | `InferenceAPIService` + FastAPI | Coordinates background data refresh, model readiness, predictions, alerting, and REST responses |
-| Dashboard | Streamlit + Plotly | Displays sensor forecasts, historical evaluation, model-health diagnostics, and prediction logs |
-| AI assistant | Telegram Bot API + Groq | Answers operational questions using summaries and time-windowed context from the cleaned sensor data |
-| Unity integration | C# REST client | Polls the prediction endpoint and maps feature-level forecasts into Unity UI elements |
-| MQTT ingestion | HiveMQ + Supabase | Runs as a separate worker that validates, queues, and batch-upserts MQTT readings |
+| **Web Dashboard & Remote Control** (`docs/`) | **GitHub Pages** (miễn phí, không cần server) | Xem trạng thái `/health`, dự báo `t+1`, heatmap PNG, và bảng điều khiển Unity (`/command`) |
+| **Backend duy nhất** (`api_server.py`) | **1 Docker container** (VPS / máy lab / Railway / Render) | Kéo & làm sạch CSV, chạy LSTM + Autoencoder, cấp REST API cho Unity & Web, chạy Telegram bot + cảnh báo định kỳ |
+| **Streamlit Dashboard** (`app.py`, tùy chọn) | Local (`--profile streamlit`) | Phân tích sâu residual, rolling MAE/RMSE, Monte Carlo Dropout |
+| **MQTT Worker** (`mqtt_worker.py`, tùy chọn) | `--profile mqtt` | Nhận dữ liệu từ HiveMQ Cloud và ghi vào Supabase (tách rời khỏi luồng CSV/LSTM) |
+
+> **Tại sao bỏ được Cloudflare Worker?**  
+> Trước đây phải qua Cloudflare Worker chỉ vì Hugging Face Space chặn/treo TLS tới `api.telegram.org`. Khi chạy trên VPS / Railway / Render / máy lab thông thường, backend gọi thẳng `https://api.telegram.org` — không cần proxy trung gian nữa.
 
 ---
 
-## Forecasting and model evaluation
+## Chạy nhanh
 
-### LSTM forecaster
-
-The forecasting pipeline is designed for multivariate sensor time series:
-
-1. Validate and align incoming channels with the fitted feature schema.
-2. Apply first-order differencing to reduce sensitivity to changing absolute levels.
-3. Standardize each channel using statistics fitted during training.
-4. Build fixed-length historical windows for LSTM training and inference.
-5. Predict the next time step in difference space, then reconstruct the prediction in the original sensor units.
-
-The deployed prediction endpoint returns a **one-step-ahead forecast**. It should not be interpreted as an autoregressive multi-step forecast.
-
-### Historical evaluation and uncertainty
-
-Historical evaluation uses delayed one-step predictions so that each prediction is formed from preceding observations. Monte Carlo Dropout runs repeated stochastic forward passes to estimate predictive spread.
-
-The dashboard surfaces:
-
-- Actual versus predicted sensor trajectories
-- Rolling MAE and RMSE diagnostics
-- Residual distributions
-- Prediction intervals derived from the estimated predictive standard deviation
-
-These uncertainty estimates are model diagnostics, not a guarantee that intervals are statistically calibrated for every sensor or operating condition.
-
-### Autoencoder anomaly detection
-
-An optional autoencoder checkpoint provides a complementary anomaly signal:
-
-- Normalize incoming sensor features using the stored training statistics.
-- Compute reconstruction error over the input window.
-- Compare the aggregate error with the stored anomaly threshold.
-- Rank feature-level reconstruction errors to help identify which channels contribute most to the score.
-
-The detector is initialized as a non-fatal component: the main API can continue operating if its checkpoint or metadata is unavailable.
-
----
-
-## Data quality and operational monitoring
-
-The data-quality stage applies deterministic preprocessing before model inference:
-
-- **Flatline screening:** rolling-variance checks identify sensor values that remain unusually constant.
-- **Spike filtering:** z-score screening marks extreme values for removal.
-- **Missing-value repair:** linear interpolation fills recoverable gaps.
-- **Schema validation:** invalid timestamps, insufficient data, and irrecoverable channels are handled before downstream inference.
-
-The API service also coordinates rule-based sensor threshold checks, optional autoencoder alerts, Telegram notifications, operational reporting, and runtime health information.
-
----
-
-## Interfaces
-
-### Streamlit dashboard
-
-The dashboard provides:
-
-- Per-module sensor forecasts
-- Historical actual-versus-predicted charts
-- Model-health and error diagnostics
-- Prediction history and logs
-- Automatic refresh of the displayed data
-
-### FastAPI
-
-The REST API is used by the Unity client and other external consumers.
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/health` | Service health, data freshness, and model-readiness information |
-| `GET` | `/latest` | Latest cleaned sensor readings |
-| `GET` | `/latest_hour` | Recent sensor history |
-| `GET` | `/latest_day` | Daily sensor history |
-| `GET` | `/latest_7_days` | Extended sensor history |
-| `GET` | `/predict/latest?module=M1` | Latest one-step forecast, optionally filtered by module |
-| `GET` | `/unity/predict?module=M1` | Feature-level prediction payload for a Unity client |
-| `GET` | `/unity/predict/all` | Grouped Unity prediction payload |
-| `GET` | `/heatmap/{metric}` | Spatial heatmap image for a supported sensor metric |
-| `POST` | `/retrain` | Trigger model retraining from the latest available data |
-
-Interactive API documentation is available at `/docs` when the API is running locally.
-
-### Unity 3D integration
-
-The Unity integration uses HTTP REST rather than a direct MQTT connection.
-
-- `UnityInferenceClient.cs` requests predictions from `/unity/predict`.
-- The polling interval and module selection are configurable in the Unity Inspector.
-- `UnityInferenceUIBinder.cs` maps the returned feature values and forecast timestamps to TextMeshPro UI fields.
-
-See [Unity Integration Setup](unity_integration/UNITY_SETUP.md) for scene configuration.
-
-### Telegram assistant
-
-The Telegram bot supports sensor-status, charting, comparison, ranking, prediction, and natural-language question workflows.
-
-The `/ask` assistant:
-
-1. Detects the query intent (for example, current status, recent trend, or daily overview).
-2. Selects a relevant time window and, when specified, a particular sensor module.
-3. Builds a compact context containing pre-computed status information and recent sensor readings.
-4. Sends the context and question to Groq's `llama-3.3-70b-versatile` model.
-5. Uses a semantic cache to avoid repeating equivalent recent requests.
-
-The assistant is grounded in the available sensor context; it is not a general-purpose RAG system over an external knowledge base.
-
----
-
-## Data-source boundaries
-
-There are two distinct ingestion paths in this repository:
-
-| Path | Source | Destination | Current role |
-|---|---|---|---|
-| Forecasting and dashboard | Google Sheets CSV | DataFetcher → DataQualityGate → LSTM/API/dashboard | Primary source for the current forecasting and monitoring flow |
-| MQTT ingestion | HiveMQ Cloud | `mqtt_worker.py` → Supabase `env_readings` | Separate ingestion worker; not currently used by the LSTM fetch pipeline |
-
-Keeping these paths explicit avoids implying that the forecasting model is already consuming the MQTT/Supabase stream.
-
----
-
-## Getting started
-
-### Requirements
-
-- Python 3.10+
-- Git
-- Internet access for the configured Google Sheets source and any enabled external services
-
-### 1. Clone the repository
+### Cách 1: Docker Compose (khuyên dùng — 1 lệnh)
 
 ```bash
-git clone https://github.com/nhatminh-115/IoT-DigitalTwin-Backend.git
-cd IoT-DigitalTwin-Backend
-```
-
-### 2. Create an environment and install dependencies
-
-```bash
-python -m venv .venv
-```
-
-Activate the environment:
-
-```powershell
-# Windows PowerShell
-.\.venv\Scripts\Activate.ps1
-```
-
-```bash
-# Linux / macOS
-source .venv/bin/activate
-```
-
-Install packages:
-
-```bash
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-### 3. Configure optional integrations
-
-Create a `.env` file in the repository root. Add only the credentials for services you intend to use.
-
-```dotenv
-# Telegram notifications and bot
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_CHAT_ID=
-
-# Natural-language assistant
-GROQ_API_KEY=
-
-# Optional API logging
-SUPABASE_URL=
-SUPABASE_SERVICE_KEY=
-
-# Optional MQTT-to-Supabase worker
-HIVEMQ_HOST=
-HIVEMQ_PORT=8883
-HIVEMQ_USER=
-HIVEMQ_PASS=
-```
-
-The Google Sheets CSV source is currently configured in `api_server.py` and `app.py`.
-
-### 4. Run the API
-
-```bash
-uvicorn api_server:app --host 0.0.0.0 --port 8000
+cp .env.example .env
+# Điền TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, GROQ_API_KEY nếu dùng (để trống nếu chỉ chạy API)
+docker compose up -d --build
 ```
 
 - API: `http://localhost:8000`
-- Interactive docs: `http://localhost:8000/docs`
-- Health: `http://localhost:8000/health`
+- Swagger Docs: `http://localhost:8000/docs`
+- Health check: `http://localhost:8000/health`
+- Unity Remote Control (phục vụ sẵn): `http://localhost:8000/control`
 
-### 5. Run the dashboard
-
-In a separate terminal with the same environment activated:
-
-```bash
-streamlit run app.py --server.port 8503
-```
-
-Open `http://localhost:8503`.
-
-### 6. Run the optional MQTT worker
-
-Configure the HiveMQ and Supabase variables first, then run:
+Các profile tùy chọn:
 
 ```bash
-python mqtt_worker.py
+# Bật thêm MQTT worker (HiveMQ -> Supabase)
+docker compose --profile mqtt up -d
+
+# Bật thêm Streamlit dashboard phân tích model
+docker compose --profile streamlit up -d
 ```
 
-### 7. Connect Unity
+> **Dockerfile mới dùng PyTorch CPU-only** (`requirements-core.txt`) nên image nhỏ gọn hơn nhiều so với bản CUDA cũ, build nhanh và chạy tốt trên server RAM 1–2 GB.
 
-Follow [unity_integration/UNITY_SETUP.md](unity_integration/UNITY_SETUP.md), set the API base URL to the machine hosting FastAPI, and configure the Unity client to call:
+### Cách 2: Chạy trực tiếp trên máy (dev)
 
-```text
-GET /unity/predict?module=M1
+```bash
+python -m venv .venv
+# Windows PowerShell:
+.\.venv\Scripts\Activate.ps1
+# Linux / macOS:
+# source .venv/bin/activate
+
+pip install -r requirements-core.txt
+pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4.0"
+
+cp .env.example .env
+uvicorn api_server:app --host 0.0.0.0 --port 8000
 ```
+
+Nếu muốn chạy kèm `app.py` (Streamlit), cài `pip install -r requirements.txt` rồi chạy `streamlit run app.py --server.port 8503`.
 
 ---
 
-## Deployment
+## Bật GitHub Pages (Frontend tĩnh)
 
-The repository includes a Docker-based deployment:
+1. Vào **Settings → Pages** của repo `digitaltwiniscm-ueh/DigitalTwin`.
+2. Ở mục **Build and deployment → Source**, chọn **GitHub Actions**.
+3. Sau khi merge vào `main`, workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) sẽ tự deploy thư mục `docs/`:
+   - Dashboard: `https://digitaltwiniscm-ueh.github.io/DigitalTwin/`
+   - Unity Remote Control: `https://digitaltwiniscm-ueh.github.io/DigitalTwin/control.html`
+4. Mở trang web và dán URL HTTPS của backend vào ô **Backend API URL** (hoặc chia sẻ thẳng link `?api=https://your-backend-url`).
 
-- `Dockerfile` builds the application image.
-- `supervisord.conf` manages the Nginx, FastAPI API, background worker, Streamlit dashboard, and MQTT worker processes.
-- `nginx.conf` routes incoming traffic to the relevant application services.
-- `.github/workflows/hf_sync.yml` synchronizes selected application changes from the `main` branch to the Hugging Face Space.
-
-The GitHub Actions workflow requires an `HF_TOKEN` repository secret. Documentation-only changes are excluded by the workflow's path filters.
+> **Lưu ý HTTPS (Mixed Content):** GitHub Pages chạy trên `https://`, nên trình duyệt chỉ cho gọi backend qua `https://...` (hoặc `http://127.0.0.1:8000` khi test máy cá nhân). Nếu deploy trên Railway / Render / Fly.io thì mặc định đã có HTTPS sẵn.
 
 ---
 
-## Repository structure
+## REST API chính
 
-```text
-.
-├── api_server.py
-├── app.py
-├── mqtt_worker.py
-├── Dockerfile
-├── supervisord.conf
-├── nginx.conf
-├── requirements.txt
-├── config/
-│   └── outdoor_nodes.json
-├── src/iot_digital_twin/
-│   ├── data_fetcher.py
-│   ├── data_quality_gate.py
-│   ├── predictor.py
-│   ├── model_evaluator.py
-│   ├── anomaly_detector.py
-│   ├── api_service.py
-│   ├── llm_service.py
-│   ├── viz_engine.py
-│   ├── video_generator.py
-│   ├── weather_client.py
-│   └── worker_state.py
-├── unity_integration/
-│   ├── UnityInferenceClient.cs
-│   ├── UnityInferenceUIBinder.cs
-│   └── UNITY_SETUP.md
-├── tests/
-│   ├── conftest.py
-│   └── test_api_endpoints.py
-└── artifacts/
-    ├── lstm_checkpoint.pt
-    └── autoencoder_checkpoint.pt
+| Method | Endpoint | Mô tả |
+|---|---|---|
+| `GET` | `/` | Danh sách endpoint nhanh |
+| `GET` | `/health` | Trạng thái service, model sẵn sàng, tuổi dữ liệu, cache rows, luồng fetch/Telegram |
+| `GET` | `/latest` | Bản ghi cảm biến mới nhất đã làm sạch |
+| `GET` | `/latest_hour` / `/latest_day` / `/latest_7_days` | Dữ liệu lịch sử gần đây |
+| `GET` | `/predict/latest?module=M1` | Dự báo `t+1` mới nhất |
+| `GET` | `/unity/predict?module=M1` | Payload gọn cho Unity 3D (`features[]`) |
+| `GET` | `/unity/predict/all` | Payload dự báo tất cả module |
+| `GET` | `/heatmap/{metric}` | Ảnh PNG heatmap (`temp`, `humid`, `co2`, `tvoc`) |
+| `GET` / `POST` | `/command` | Nhận / gửi lệnh điều khiển view cho Unity |
+| `GET` | `/control` | Giao diện Unity Remote Control (`docs/control.html`) |
+| `POST` | `/retrain` | Huấn luyện lại LSTM ngay từ dữ liệu mới nhất |
+
+Chi tiết tích hợp Unity: xem [unity_integration/UNITY_SETUP.md](unity_integration/UNITY_SETUP.md).
+
+---
+
+## Biến môi trường
+
+Xem đầy đủ trong [.env.example](.env.example). Mọi tích hợp ngoài đều là **tùy chọn**:
+
+- `CSV_URL`, `CHECKPOINT_PATH`: ghi đè nguồn CSV hoặc đường dẫn model checkpoint.
+- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`: bật cảnh báo & bot Telegram (không cần `TELEGRAM_API_URL` trừ khi host chặn Telegram).
+- `GROQ_API_KEY`: bật lệnh hỏi đáp `/ask` trên Telegram.
+- `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`: ghi log cảnh báo/heartbeat (tùy chọn).
+- `HIVEMQ_HOST`, `HIVEMQ_PORT`, `HIVEMQ_USER`, `HIVEMQ_PASS`: chỉ cần cho `mqtt_worker.py`.
+- `HF_TOKEN`, `HF_ASSET_REPO`: tùy chọn cũ để tải ảnh `campus_3d*.png` / lưu video lên Hugging Face Dataset; để trống sẽ tự dùng grid fallback và lưu video local trong `artifacts/videos/`.
+
+---
+
+## Kiểm thử
+
+```bash
+pytest -v
 ```
 
----
-
-## Implementation notes
-
-- The primary model currently performs one-step-ahead prediction; multi-step recursive forecasting is not claimed here.
-- Monte Carlo Dropout is used for historical predictive-spread estimation. Its intervals should be validated before being treated as calibrated operational confidence bounds.
-- The autoencoder is an optional component loaded from its checkpoint and metadata files.
-- The MQTT worker writes to Supabase independently of the current Google Sheets-based forecasting path.
-- Sensor counts, record totals, date coverage, and evaluation scores are intentionally omitted from this overview because they can change as the underlying data and experiments evolve.
-
-For implementation details, see the source modules and the Unity setup guide.
+Workflow [.github/workflows/ci.yml](.github/workflows/ci.yml) tự chạy bộ test API trên mỗi PR và lần push vào `main`.

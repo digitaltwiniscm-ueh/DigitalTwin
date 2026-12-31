@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import time
 from pathlib import Path
 from uuid import uuid4
 
@@ -18,8 +20,12 @@ from src.iot_digital_twin.api_service import ApiServiceConfig, ApiServiceError, 
 from src.iot_digital_twin import viz_engine
 
 
-CSV_URL = "https://docs.google.com/spreadsheets/d/14IzHU0wQiuLeE4kTol4f1nwYimzFjy0znqLCW6p0mvI/export?format=csv&gid=0"
-CHECKPOINT_PATH = Path("artifacts") / "lstm_checkpoint.pt"
+DEFAULT_CSV_URL = (
+    "https://docs.google.com/spreadsheets/d/14IzHU0wQiuLeE4kTol4f1nwYimzFjy0znqLCW6p0mvI"
+    "/export?format=csv&gid=0"
+)
+CSV_URL = os.environ.get("CSV_URL", DEFAULT_CSV_URL).strip() or DEFAULT_CSV_URL
+CHECKPOINT_PATH = Path(os.environ.get("CHECKPOINT_PATH", "artifacts/lstm_checkpoint.pt"))
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +38,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -142,6 +148,26 @@ async def handle_unexpected_exception(request: Request, exc: Exception) -> JSONR
     )
 
 
+@app.get("/")
+def root() -> dict:
+    """Service index linking to docs, health, and core endpoints."""
+    return {
+        "service": "IoT Digital Twin Inference API",
+        "version": app.version,
+        "endpoints": {
+            "health": "/health",
+            "latest": "/latest",
+            "predict_latest": "/predict/latest",
+            "unity_predict": "/unity/predict?module=M1",
+            "unity_predict_all": "/unity/predict/all",
+            "heatmap": "/heatmap/{metric}",
+            "command": "/command",
+            "control_ui": "/control",
+            "docs": "/docs",
+        },
+    }
+
+
 @app.get("/health")
 def health() -> dict:
     """Returns service liveness and model readiness details."""
@@ -227,7 +253,6 @@ def get_heatmap(metric: str) -> StreamingResponse:
 
 
 # ===== REMOTE CONTROL COMMANDS =====
-import time
 latest_command = {"metric": "home", "timestamp": 0.0}
 
 @app.post("/command")
@@ -251,9 +276,7 @@ def get_command():
 
 @app.get("/control", response_class=HTMLResponse)
 def get_control_page():
-    import os
-    file_path = os.path.join(os.path.dirname(__file__), "remote_control_dashboard.html")
-    if os.path.exists(file_path):
-        with open(file_path, "r", encoding="utf-8") as f:
-            return HTMLResponse(content=f.read(), status_code=200)
-    return HTMLResponse(content="Dashboard HTML file not found.", status_code=404)
+    file_path = Path(__file__).resolve().parent / "docs" / "control.html"
+    if file_path.exists():
+        return HTMLResponse(content=file_path.read_text(encoding="utf-8"), status_code=200)
+    return HTMLResponse(content="Control dashboard HTML file not found.", status_code=404)

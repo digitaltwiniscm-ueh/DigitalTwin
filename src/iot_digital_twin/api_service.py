@@ -18,11 +18,14 @@ import urllib.parse
 import json
 from typing import Any, NamedTuple
 
-# Force IPv4 to prevent IPv6 blackholing/MTU issues on Hugging Face Spaces / AWS
-_orig_getaddrinfo = socket.getaddrinfo
-def _ipv4_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
-    return _orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
-socket.getaddrinfo = _ipv4_getaddrinfo
+# Optional IPv4-only override (only needed on networks with IPv6 blackholing)
+if os.environ.get("FORCE_IPV4", "0") == "1":
+    _orig_getaddrinfo = socket.getaddrinfo
+
+    def _ipv4_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+        return _orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
+
+    socket.getaddrinfo = _ipv4_getaddrinfo
 
 import pandas as pd
 import requests
@@ -308,7 +311,7 @@ class InferenceAPIService:
         adapter = HTTPAdapter(max_retries=retry_strategy, pool_connections=10, pool_maxsize=10)
         self._tg_session.mount("https://", adapter)
         self._tg_session.mount("http://", adapter)
-        self._tg_session.headers.update({"User-Agent": "IoT-DigitalTwin-Bot/1.0 (HuggingFace)"})
+        self._tg_session.headers.update({"User-Agent": "IoT-DigitalTwin-Bot/2.0"})
 
         # Becomes set once valid credentials are detected; avoids busy-wait in polling loop.
         self._credentials_ready = threading.Event()

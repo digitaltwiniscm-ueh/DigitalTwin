@@ -33,10 +33,11 @@ NODES         = viz_engine.NODES
 PALETTE       = viz_engine.PALETTE
 NODE_NAMES    = viz_engine.NODE_NAMES
 RETENTION_DAYS = 7
-HF_ASSET_REPO  = "Nhatminh1234/iot-campus-assets"
+HF_ASSET_REPO  = os.environ.get("HF_ASSET_REPO", "").strip()
 HF_VIDEO_PREFIX = "videos/"
 
-CSV_URL = "https://docs.google.com/spreadsheets/d/14IzHU0wQiuLeE4kTol4f1nwYimzFjy0znqLCW6p0mvI/export?format=csv&gid=0"
+_DEFAULT_CSV_URL = "https://docs.google.com/spreadsheets/d/14IzHU0wQiuLeE4kTol4f1nwYimzFjy0znqLCW6p0mvI/export?format=csv&gid=0"
+CSV_URL = os.environ.get("CSV_URL", _DEFAULT_CSV_URL).strip() or _DEFAULT_CSV_URL
 
 _METRIC_META   = viz_engine.METRIC_META
 _METRIC_VRANGE: dict[str, tuple[float, float]] = {
@@ -259,7 +260,7 @@ def load_day(target_date: date, csv_url: str = CSV_URL) -> pd.DataFrame:
 
 def _upload_to_hf(local_path: Path) -> None:
     token = os.environ.get("HF_TOKEN")
-    if not token:
+    if not token or not HF_ASSET_REPO:
         return
     try:
         from huggingface_hub import upload_file
@@ -273,7 +274,7 @@ def _upload_to_hf(local_path: Path) -> None:
 
 def _prune_hf_videos() -> None:
     token = os.environ.get("HF_TOKEN")
-    if not token:
+    if not token or not HF_ASSET_REPO:
         return
     try:
         from huggingface_hub import delete_file, list_repo_files
