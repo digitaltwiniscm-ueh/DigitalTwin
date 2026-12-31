@@ -1,0 +1,53 @@
+name: Sync Backend to Hugging Face Space
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'tests/**'
+      - '.github/workflows/pages.yml'
+      - '.github/workflows/ci.yml'
+      - 'docs/index.html'
+      - 'docs/.nojekyll'
+      - '.gitignore'
+  workflow_dispatch:
+
+jobs:
+  sync-to-hf:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Hugging Face configuration
+        id: check
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE_ID: ${{ vars.HF_SPACE_ID }}
+        run: |
+          if [ -z "$HF_TOKEN" ] || [ -z "$HF_SPACE_ID" ]; then
+            echo "::warning::Skipping HF Space sync: set repository secret HF_TOKEN and variable HF_SPACE_ID (e.g. username/space-name)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Push to Hugging Face Space
+        if: steps.check.outputs.ready == 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE_ID: ${{ vars.HF_SPACE_ID }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          if [ -f deploy/hf-space-README.md ]; then
+            cp deploy/hf-space-README.md README.md
+            git add README.md
+            git commit -m "chore(hf-sync): apply Hugging Face Space README metadata"
+          fi
+
+          git push --force "https://oauth2:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE_ID}" HEAD:main

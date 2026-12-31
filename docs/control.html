@@ -386,7 +386,7 @@
             <!-- Backend & Stream Config (for GitHub Pages / multi-host) -->
             <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
                 <label style="font-size:12px;color:var(--text-muted);">Backend API URL
-                    <input id="api-url-input" type="url" placeholder="http://127.0.0.1:8000"
+                    <input id="api-url-input" type="url" placeholder="https://your-space.hf.space"
                         style="width:100%;margin-top:4px;padding:7px 9px;border-radius:8px;border:1px solid var(--panel-border);background:#070a13;color:var(--text-color);font-size:12px;">
                 </label>
                 <label style="font-size:12px;color:var(--text-muted);">VDO.Ninja View ID
@@ -413,6 +413,8 @@
     </div>
 
     <script>
+        // Set once your Hugging Face Space is created (e.g. "https://org-digitaltwin-backend.hf.space")
+        const DEFAULT_CLOUD_API_URL = '';
         // Default VDO.Ninja View ID (can be overridden via ?stream=... or Settings)
         const DEFAULT_NINJA_ID = '79KvXK2';
         let streamId = DEFAULT_NINJA_ID;
@@ -449,12 +451,18 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             const params = new URLSearchParams(window.location.search);
-            const isLocalOrPages =
+            const isLocal =
                 window.location.origin.includes('localhost') ||
                 window.location.origin.includes('127.0.0.1') ||
-                window.location.origin.includes('github.io') ||
                 window.location.origin.startsWith('file://');
-            const defaultUrl = isLocalOrPages ? 'http://127.0.0.1:8000' : window.location.origin;
+            const isPages = window.location.origin.includes('github.io');
+            const defaultUrl = DEFAULT_CLOUD_API_URL
+                ? normalizeBaseUrl(DEFAULT_CLOUD_API_URL)
+                : isLocal
+                    ? 'http://127.0.0.1:7860'
+                    : isPages
+                        ? ''
+                        : window.location.origin;
 
             const queryApi = params.get('api');
             if (queryApi) {
@@ -488,8 +496,12 @@
             // Update stream source
             updateStreamSource();
             
-            // Test connection
-            checkBackendConnection(backendUrl);
+            // Test connection only if backendUrl is configured
+            if (backendUrl) {
+                checkBackendConnection(backendUrl);
+            } else {
+                setStatus('Chưa cấu hình Backend URL (mở Cài đặt)', '');
+            }
 
             // Start auto-rotation
             startAutoRotation();

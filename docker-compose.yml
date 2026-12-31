@@ -8,9 +8,9 @@ services:
         required: false
     environment:
       - APP_MODE=combined
-      - PORT=8000
+      - PORT=7860
     ports:
-      - "8000:8000"
+      - "7860:7860"
     volumes:
       - ./artifacts:/app/artifacts
 
